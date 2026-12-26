@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f1e9">
+<title>Boucles Moto</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#f6f1e9;--card:#ffffff;--ink:#2b2a2e;--soft:#8a8790;--rose:#f3c9d5;--sky:#cfe6f5;--mint:#cfeadf;--accent:#2b2a2e}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);height:100vh;display:flex;flex-direction:column;overflow:hidden}
+#top{padding:12px 14px 8px;display:flex;gap:8px;position:relative;z-index:1000}
+#q{flex:1;border:0;border-radius:14px;padding:13px 15px;font-size:15px;background:var(--card);box-shadow:0 2px 10px rgba(0,0,0,.07)}
+#go{border:0;border-radius:14px;padding:0 16px;background:var(--sky);font-size:18px}
+#res{position:absolute;top:62px;left:14px;right:14px;background:var(--card);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.12);display:none;overflow:hidden}
+#res div{padding:12px 15px;font-size:14px;border-bottom:1px solid #eee}
+#map{flex:1;min-height:200px}
+#sheet{background:var(--card);border-radius:22px 22px 0 0;padding:14px 16px 18px;box-shadow:0 -6px 24px rgba(0,0,0,.08);max-height:52vh;overflow-y:auto}
+.grip{width:40px;height:4px;border-radius:2px;background:#ddd;margin:0 auto 12px}
+h3{margin:14px 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.pill{border:0;border-radius:999px;padding:10px 16px;font-size:14px;background:#f1eee8;color:var(--ink)}
+.pill.on{background:var(--accent);color:#fff}
+.chip.on{background:var(--mint);color:var(--ink)}
+.cnt{display:flex;align-items:center;gap:14px}
+.cnt button{width:38px;height:38px;border-radius:50%;border:0;background:var(--rose);font-size:20px}
+.cnt span{font-size:18px;min-width:24px;text-align:center}
+.tg{display:flex;justify-content:space-between;align-items:center;padding:8px 0;font-size:15px}
+.sw{width:46px;height:26px;border-radius:13px;background:#ddd;position:relative;border:0;transition:.2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.2s}
+.sw.on{background:var(--accent)}
+.sw.on::after{left:23px}
+.btns{display:flex;gap:8px;margin-top:16px}
+.btns button{flex:1;border:0;border-radius:14px;padding:15px;font-size:15px;font-weight:600}
+#gm{background:var(--accent);color:#fff}
+#sh{background:var(--sky);color:var(--ink)}
+#info{font-size:13px;color:var(--soft);margin-top:10px}
+</style>
+</head>
+<body>
+<div id="top">
+<input id="q" placeholder="Rechercher un lieu" autocomplete="off">
+<button id="go">⌕</button>
+<div id="res"></div>
+</div>
+<div id="map"></div>
+<div id="sheet">
+<div class="grip"></div>
+<h3>Type de moto</h3>
+<div class="row" id="types">
+<button class="pill" data-v="trail">Trail</button>
+<button class="pill" data-v="sportive">Sportive</button>
+<button class="pill on" data-v="cruiser">Cruiser</button>
+</div>
+<h3>Durée</h3>
+<div class="row" id="durs">
+<button class="pill" data-v="1">1 h</button>
+<button class="pill on" data-v="2">2 h</button>
+<button class="pill" data-v="3">3 h</button>
+</div>
+<h3>Motards</h3>
+<div class="cnt"><button id="minus">−</button><span id="n">1</span><button id="plus">+</button></div>
+<h3>Options</h3>
+<div class="tg">Sans autoroute<button class="sw on" id="noHwy"></button></div>
+<div class="tg">Sans péage<button class="sw" id="noToll"></button></div>
+<h3>Intérêts à l'étape</h3>
+<div class="row" id="poi">
+<button class="pill chip" data-v="café">Café</button>
+<button class="pill chip" data-v="restaurant">Restaurant</button>
+<button class="pill chip" data-v="monument">Monument</button>
+<button class="pill chip" data-v="supermarché">Supermarché</button>
+<button class="pill chip" data-v="zone de visite">Zone de visite</button>
+</div>
+<div class="btns"><button id="gm">Ouvrir dans Google Maps</button><button id="sh">Partager</button></div>
+<div id="info">Touche la carte pour changer le départ.</div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+var S={type:'cruiser',dur:2,n:1,noHwy:true,noToll:false,poi:[],start:{lat:48.7227,lng:2.6076},name:'Servon 77170'};
+var map=L.map('map',{zoomControl:true}).setView([S.start.lat,S.start.lng],11);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+var mk=L.marker([S.start.lat,S.start.lng]).addTo(map);
+var line=null,stops=[];
+function speed(){return S.type==='sportive'?62:S.type==='trail'?48:52}
+function build(){
+ var km=S.dur*speed()*0.8;
+ var r=km/(2*Math.PI);
+ var pts=[],k=6,a0=Math.random()*Math.PI*2;
+ var cx=S.start.lat+(r/111)*Math.cos(a0),cy=S.start.lng+(r/(111*Math.cos(S.start.lat*Math.PI/180)))*Math.sin(a0);
+ for(var i=1;i<k;i++){
+ var a=a0+Math.PI+(i*2*Math.PI/k);
+ pts.push({lat:cx+(r/111)*Math.cos(a),lng:cy+(r/(111*Math.cos(S.start.lat*Math.PI/180)))*Math.sin(a)});
+ }
+ stops=pts;
+ if(line)map.removeLayer(line);
+ var all=[[S.start.lat,S.start.lng]].concat(pts.map(function(p){return [p.lat,p.lng]})).concat([[S.start.lat,S.start.lng]]);
+ line=L.polyline(all,{color:'#2b2a2e',weight:4,dashArray:'8 8'}).addTo(map);
+ map.fitBounds(line.getBounds(),{padding:[30,30]});
+ document.getElementById('info').textContent='Boucle indicative d\'environ '+Math.round(km)+' km. Google Maps calcule le vrai tracé.';
+}
+function gmUrl(){
+ var o=S.start.lat+','+S.start.lng;
+ var wp=stops.map(function(p){return p.lat.toFixed(5)+','+p.lng.toFixed(5)}).join('|');
+ var av=[];if(S.noHwy)av.push('highways');if(S.noToll)av.push('tolls');
+ var u='https://www.google.com/maps/dir/?api=1&origin='+o+'&destination='+o+'&travelmode=driving';
+ if(wp)u+='&waypoints='+encodeURIComponent(wp);
+ if(av.length)u+='&avoid='+av.join(',');
+ return u;
+}
+map.on('click',function(e){S.start={lat:e.latlng.lat,lng:e.latlng.lng};S.name='Point choisi';mk.setLatLng(e.latlng);build()});
+document.querySelectorAll('#types .pill').forEach(function(b){b.onclick=function(){document.querySelectorAll('#types .pill').forEach(function(x){x.classList.remove('on')});b.classList.add('on');S.type=b.dataset.v;build()}});
+document.querySelectorAll('#durs .pill').forEach(function(b){b.onclick=function(){document.querySelectorAll('#durs .pill').forEach(function(x){x.classList.remove('on')});b.classList.add('on');S.dur=+b.dataset.v;build()}});
+document.querySelectorAll('#poi .pill').forEach(function(b){b.onclick=function(){b.classList.toggle('on');var v=b.dataset.v,i=S.poi.indexOf(v);if(i<0)S.poi.push(v);else S.poi.splice(i,1)}});
+document.getElementById('minus').onclick=function(){if(S.n>1)S.n--;document.getElementById('n').textContent=S.n};
+document.getElementById('plus').onclick=function(){if(S.n<4)S.n++;document.getElementById('n').textContent=S.n};
+document.getElementById('noHwy').onclick=function(){this.classList.toggle('on');S.noHwy=this.classList.contains('on')};
+document.getElementById('noToll').onclick=function(){this.classList.toggle('on');S.noToll=this.classList.contains('on')};
+document.getElementById('gm').onclick=function(){window.open(gmUrl(),'_blank')};
+document.getElementById('sh').onclick=function(){
+ var t='Boucle moto '+S.type+', '+S.dur+' h, '+S.n+' motard(s). Départ : '+S.name+'. '+(S.poi.length?'Étapes : '+S.poi.join(', ')+'. ':'')+gmUrl();
+ if(navigator.share)navigator.share({title:'Ma boucle moto',text:t});
+ else{navigator.clipboard.writeText(t);document.getElementById('info').textContent='Itinéraire copié, colle-le dans un message.'}
+};
+function search(){
+ var q=document.getElementById('q').value.trim();if(!q)return;
+ fetch('https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=fr&q='+encodeURIComponent(q)).then(function(r){return r.json()}).then(function(d){
+ var box=document.getElementById('res');box.innerHTML='';
+ d.forEach(function(p){var el=document.createElement('div');el.textContent=p.display_name;el.onclick=function(){
+ S.start={lat:+p.lat,lng:+p.lon};S.name=p.display_name.split(',')[0];mk.setLatLng(S.start);box.style.display='none';build()};box.appendChild(el)});
+ box.style.display=d.length?'block':'none';
+ });
+}
+document.getElementById('go').onclick=search;
+document.getElementById('q').addEventListener('keydown',function(e){if(e.key==='Enter')search()});
+build();
+</script>
+</body>
+</html>
